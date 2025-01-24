@@ -55,8 +55,11 @@
     "@loopback/rest": "^14.0.9",
     "@loopback/rest-explorer": "^7.0.9",
     "@loopback/service-proxy": "^7.0.9",
+    "exceljs": "^4.4.0",
     "loopback-connector-postgresql": "^7.1.9",
     "node-fetch": "^3.3.2",
+    "pdf-lib": "^1.17.1",
+    "pdfkit": "^0.16.0",
     "tslib": "^2.0.0"
   },
   "devDependencies": {

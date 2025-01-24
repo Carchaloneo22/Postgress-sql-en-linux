@@ -3,10 +3,16 @@
 import {inject, service} from '@loopback/core';
 import {WhatsappApiService} from '../services';
 import {ConfiguracionSeguridad} from '../config/ConfiguracionSeguridad';
-import {get, getModelSchemaRef, post, requestBody, response} from '@loopback/rest';
+import {get, getModelSchemaRef, HttpErrors, post, requestBody, Response, response, RestBindings} from '@loopback/rest';
 import {DefaultCrudRepository, juggler} from '@loopback/repository';
 import {GenericModel} from '../models';
 import {SQLConfig} from '../config/SQLConfig';
+import * as ExcelJS from 'exceljs';
+import {PDFDocument, rgb} from 'pdf-lib';
+
+
+
+
 
 // import {inject} from '@loopback/core';
 
@@ -171,7 +177,7 @@ export class PostgreswhatsappController {
       // Programa el envío del mensaje después de i * 60000 ms (1 minuto por mensaje)
       setTimeout(async () => {
         let datosWhatsapp = {
-          message: `¡Feliz cumpleaños, ${lista_de_cumpleaneros[i].NOMBRE}! 🎉🎂`, // Mensaje de felicitación
+          message: `${lista_de_cumpleaneros[i].NOMBRE} el día de hoy aprovecho a darle mis más grandes y sinceras felicidades por un año más de vida lleno de salud y prosperidad, deseo con todo el corazón pueda estar acompañado de sus seres queridos, le mando un saludo y un abrazo fraterno enorme. Su amigo de siempre.🎉🙌🏼`, // Mensaje de felicitación
           number: "57"+lista_de_cumpleaneros[i].NUMERO_CELULAR_WHATSAPP // Número
         };
         console.log(datosWhatsapp);
@@ -192,32 +198,107 @@ export class PostgreswhatsappController {
     console.log(`Total de mensajes enviados: ${total_enviados}`); // Imprime en la consola el total de mensajes enviados
   }
 
+  // Método GET que permite obtener los cumpleaños de hoy en un Excel
+  @get('/ObtenerCumpleanosHoyExcel')
+  @response(200, {
+    description: 'Obtener cumpleaños de hoy en un excel',
+    content: {
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {
+        schema: {type: 'string', format: 'binary'},
+      },
+    },
+  })
+  async obtenerContextoExcel(
+    @inject(RestBindings.Http.RESPONSE) res: Response
+  ): Promise<void> {
+    try {
+      // Consulta SQL para obtener los cumpleaños de hoy
+      const sql = SQLConfig.ObtenerCumpleanosHoy;
+      const result = await this.genericRepository.dataSource.execute(sql);
+
+      // Crear un nuevo libro de Excel
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet('Cumpleaños de Hoy');
+
+      // Agregar encabezados a la hoja de trabajo
+      worksheet.columns = [
+        {header: 'Nombre', key: 'nombre', width: 40},
+        {header: 'Fecha de Nacimiento', key: 'fecha_nacimiento', width: 20},
+        {header: 'Cargo', key: 'cargo', width: 20},
+        {header: 'WhatsApp', key: 'whatsapp', width: 20},
+        {header: 'Contestados', key: 'contestados', width: 20},
+      ];
+
+      // Agregar filas a la hoja de trabajo
+      result[0].fun_cumpleanos_hoy.CUMPLEANEROS.forEach((cumpleanos: any) => {
+        worksheet.addRow({
+          nombre: cumpleanos.NOMBRE_COMPLETO,
+          fecha_nacimiento: cumpleanos.CUMPLEANOS,
+          cargo: cumpleanos.CARGO,
+          whatsapp: cumpleanos.NUMERO_CELULAR_WHATSAPP,
+        });
+      });
+
+      // Configurar la respuesta HTTP para la descarga del archivo
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', 'attachment; filename=CumpleanosHoy.xlsx');
+
+      // Escribir el archivo Excel en la respuesta
+      await workbook.xlsx.write(res);
+      res.end();
+    } catch (error) {
+      throw new HttpErrors.InternalServerError(`Error POSTGRES: ${error.message}`);
+    }
+  }
 
 
 
+  // Método GET que permite obtener un PDF
+  @get('/ObtenerPDF')
+  @response(200, {
+    description: 'Obtener un PDF',
+    content: {
+      'application/pdf': {
+        schema: {type: 'string', format: 'binary'},
+      },
+    },
+  })
+  async obtenerPDF(
+    @inject(RestBindings.Http.RESPONSE) res: Response
+  ): Promise<void> {
+    try {
+      console.log('Iniciando generación del PDF...');
+
+      // Crear un nuevo PDF
+      const pdfDoc = await PDFDocument.create();
+      const page = pdfDoc.addPage([600, 400]);
+      page.drawText('¡Hola, Mundo!', {
+        x: 50,
+        y: 350,
+        size: 30,
+        color: rgb(0, 0, 0),
+      });
+      console.log('Contenido agregado al PDF.');
+
+      // Finalizar el PDF
+      const pdfBytes = await pdfDoc.save();
+      console.log('PDF finalizado correctamente.');
+
+      // Configurar el encabezado de la respuesta para la descarga del PDF
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', 'attachment; filename=example.pdf');
+
+      // Enviar el PDF como respuesta
+      res.send(Buffer.from(pdfBytes));
+      res.end();
+    } catch (error) {
+      console.error('Error al generar el PDF:', error.message);
+      throw new HttpErrors.InternalServerError(`Error al generar el PDF: ${error.message}`);
+    }
+  }
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+ 
 
 }
